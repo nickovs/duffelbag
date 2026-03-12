@@ -2,7 +2,13 @@
 
 An unofficial Python client library for the [Duffel](https://duffel.com) travel booking API.
 
-Duffel provides a single API for searching and booking flights across hundreds of airlines, hotel stays, and managing payments. **duffelbag** wraps this API with a typed, Pythonic interface built on [httpx](https://www.python-httpx.org/) and [Pydantic v2](https://docs.pydantic.dev/).
+Duffel provides a single API for searching and booking flights across hundreds of airlines,
+hotel stays, and managing payments.
+Duffel discontinued support for their own Python library in 2023. While there are other Python
+libraries that wrap parts of their API, none appear to be complete.
+
+**duffelbag** aims to provide a comprehensive, typed, Pythonic interface to the API with both
+synchronous and async client support. 
 
 ## Features
 
@@ -15,11 +21,20 @@ Duffel provides a single API for searching and booking flights across hundreds o
 
 ## Installation
 
+Install using `pip` (or better still, `uv pip`) with:
+
 ```bash
 pip install duffelbag
 ```
 
-Requires Python 3.12+.
+You can install the very latest version from source directly from GitHub with:
+
+```bash
+pip install git+https://github.com/nickovs/duffelbag.git
+```
+
+**duffelbag** is designed to run on Python 3.12 or later, but may run on earlier versions of Python.
+
 
 ## Quick start
 
