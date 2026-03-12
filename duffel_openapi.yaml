@@ -1,0 +1,5586 @@
+openapi: 3.0.3
+info:
+  title: Duffel API
+  description: 'The Duffel API provides a unified interface for searching, booking, and managing flights and accommodation.
+    This spec covers the Flights, Stays, Payments, Notifications, Identity, and Supporting Resources APIs.
+
+
+    **Base URLs:**
+
+    - Main API: `https://api.duffel.com`
+
+    - Card API (PCI compliant): `https://api.duffel.cards`
+
+
+    **Authentication:** Bearer token via `Authorization` header.
+
+
+    **Required headers:** `Duffel-Version: v2`, `Accept: application/json`.
+
+
+    **Pagination:** Cursor-based with `limit`, `after`, `before` query parameters. Default 50, max 200 results per page.
+
+
+    **Client timeout:** Set HTTP client timeout to at least 130 seconds for order/booking creation endpoints.'
+  version: v2
+  contact:
+    name: Duffel
+    url: https://duffel.com
+servers:
+- url: https://api.duffel.com
+  description: Duffel API (main)
+- url: https://api.duffel.cards
+  description: Duffel Cards API (PCI compliant, for card endpoints only)
+security:
+- BearerAuth: []
+paths:
+  /air/offer_requests:
+    get:
+      operationId: listOfferRequests
+      summary: List offer requests
+      tags:
+      - Flights - Offer Requests
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A list of offer requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OfferRequest'
+        '400': &id001
+          description: Bad request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': &id002
+          description: Unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422': &id003
+          description: Validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429': &id004
+          description: Rate limit exceeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      operationId: createOfferRequest
+      summary: Create an offer request
+      tags:
+      - Flights - Offer Requests
+      parameters:
+      - name: return_offers
+        in: query
+        schema:
+          type: boolean
+          default: true
+        description: Whether to include offers in the response.
+      - name: supplier_timeout
+        in: query
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 60000
+          default: 20000
+        description: Milliseconds to wait per airline search.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - slices
+                  - passengers
+                  properties:
+                    slices:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SliceRequest'
+                    passengers:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PassengerRequest'
+                    cabin_class:
+                      type: string
+                      enum:
+                      - first
+                      - business
+                      - premium_economy
+                      - economy
+                      nullable: true
+                    max_connections:
+                      type: integer
+                      default: 1
+                    airline_credit_ids:
+                      type: array
+                      items:
+                        type: string
+                    private_fares:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PrivateFare'
+      responses:
+        '200':
+          description: The created offer request with offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfferRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/offer_requests/{id}:
+    get:
+      operationId: getOfferRequest
+      summary: Get a single offer request
+      tags:
+      - Flights - Offer Requests
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The offer request.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfferRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/offers:
+    get:
+      operationId: listOffers
+      summary: List offers
+      tags:
+      - Flights - Offers
+      parameters:
+      - name: offer_request_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum:
+          - total_amount
+          - -total_amount
+          - total_duration
+          - -total_duration
+      - name: max_connections
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: A paginated list of offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Offer'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/offers/{id}:
+    get:
+      operationId: getOffer
+      summary: Get a single offer
+      tags:
+      - Flights - Offers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: return_available_services
+        in: query
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: The offer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Offer'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/offers/{id}/actions/price:
+    post:
+      operationId: priceOffer
+      summary: Price an offer with payment methods
+      tags:
+      - Flights - Offers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - intended_payment_methods
+                  - intended_services
+                  properties:
+                    intended_payment_methods:
+                      type: array
+                      items:
+                        type: object
+                    intended_services:
+                      type: array
+                      items:
+                        type: object
+      responses:
+        '200':
+          description: The priced offer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Offer'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/offers/{offer_id}/passengers/{offer_passenger_id}:
+    patch:
+      operationId: updateOfferPassenger
+      summary: Update an offer passenger
+      tags:
+      - Flights - Offers
+      parameters:
+      - name: offer_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offer_passenger_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - family_name
+                  - given_name
+                  properties:
+                    family_name:
+                      type: string
+                      maxLength: 20
+                    given_name:
+                      type: string
+                      maxLength: 20
+                    loyalty_programme_accounts:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/LoyaltyProgrammeAccount'
+      responses:
+        '200':
+          description: The updated passenger.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/orders:
+    get:
+      operationId: listOrders
+      summary: List orders
+      tags:
+      - Flights - Orders
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: booking_reference
+        in: query
+        schema:
+          type: string
+      - name: offer_id
+        in: query
+        schema:
+          type: string
+      - name: awaiting_payment
+        in: query
+        schema:
+          type: boolean
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum:
+          - payment_required_by
+          - -payment_required_by
+          - total_amount
+          - -total_amount
+          - created_at
+          - -created_at
+          - next_departure
+          - -next_departure
+      - name: owner_id[]
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+      - name: origin_id[]
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+      - name: destination_id[]
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+      - name: passenger_name[]
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+      - name: requires_action
+        in: query
+        schema:
+          type: boolean
+      - name: user_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A paginated list of orders.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createOrder
+      summary: Create an order
+      tags:
+      - Flights - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - selected_offers
+                  - passengers
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                      - instant
+                      - hold
+                    selected_offers:
+                      type: array
+                      items:
+                        type: string
+                    passengers:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - id
+                        - given_name
+                        - family_name
+                        - born_on
+                        - gender
+                        - title
+                        properties:
+                          id:
+                            type: string
+                          given_name:
+                            type: string
+                          family_name:
+                            type: string
+                          born_on:
+                            type: string
+                            format: date
+                          gender:
+                            type: string
+                            enum:
+                            - m
+                            - f
+                          title:
+                            type: string
+                          email:
+                            type: string
+                            format: email
+                          phone_number:
+                            type: string
+                          loyalty_programme_accounts:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/LoyaltyProgrammeAccount'
+                          identity_documents:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                type:
+                                  type: string
+                                unique_identifier:
+                                  type: string
+                                issuing_country_code:
+                                  type: string
+                                expires_on:
+                                  type: string
+                                  format: date
+                    payments:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - type
+                        - amount
+                        - currency
+                        properties:
+                          type:
+                            type: string
+                            enum:
+                            - arc_bsp_cash
+                            - balance
+                            - card
+                          amount:
+                            type: string
+                          currency:
+                            type: string
+                          three_d_secure_session_id:
+                            type: string
+                    services:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                          quantity:
+                            type: integer
+                    users:
+                      type: array
+                      items:
+                        type: string
+                    metadata:
+                      type: object
+                      additionalProperties:
+                        type: string
+      responses:
+        '201':
+          description: The created order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '200':
+          description: Order confirmed but complete info not yet available.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '202':
+          description: Order processing; do not retry.
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Get a single order
+      tags:
+      - Flights - Orders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    patch:
+      operationId: updateOrder
+      summary: Update an order
+      tags:
+      - Flights - Orders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  properties:
+                    metadata:
+                      type: object
+                      additionalProperties:
+                        type: string
+      responses:
+        '200':
+          description: The updated order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/orders/{id}/available_services:
+    get:
+      operationId: listOrderAvailableServices
+      summary: List available services for an order
+      tags:
+      - Flights - Orders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Available services.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Service'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/orders/{id}/services:
+    post:
+      operationId: addOrderService
+      summary: Add a service to an order
+      tags:
+      - Flights - Orders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - id
+                  - quantity
+                  properties:
+                    id:
+                      type: string
+                    quantity:
+                      type: integer
+      responses:
+        '200':
+          description: The updated order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/orders/{id}/pricing:
+    post:
+      operationId: priceOrderWithPaymentMethod
+      summary: Price an order with a payment method
+      tags:
+      - Flights - Orders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The priced order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/payments:
+    get:
+      operationId: listPayments
+      summary: List payments
+      tags:
+      - Flights - Payments
+      parameters:
+      - name: order_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of payments.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payment'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createPayment
+      summary: Create a payment
+      tags:
+      - Flights - Payments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - order_id
+                  - payment
+                  properties:
+                    order_id:
+                      type: string
+                    payment:
+                      type: object
+                      required:
+                      - type
+                      - amount
+                      - currency
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                          - arc_bsp_cash
+                          - balance
+                          - card
+                        amount:
+                          type: string
+                        currency:
+                          type: string
+                        three_d_secure_session_id:
+                          type: string
+      responses:
+        '201':
+          description: The created payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Payment'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/payments/{id}:
+    get:
+      operationId: getPayment
+      summary: Get a single payment
+      tags:
+      - Flights - Payments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Payment'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/seat_maps:
+    get:
+      operationId: listSeatMaps
+      summary: Get seat maps for an offer
+      tags:
+      - Flights - Seat Maps
+      parameters:
+      - name: offer_id
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Seat maps for the offer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SeatMap'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_cancellations:
+    get:
+      operationId: listOrderCancellations
+      summary: List order cancellations
+      tags:
+      - Flights - Order Cancellations
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: order_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A paginated list of order cancellations.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderCancellation'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createOrderCancellation
+      summary: Create a pending order cancellation
+      tags:
+      - Flights - Order Cancellations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - order_id
+                  properties:
+                    order_id:
+                      type: string
+      responses:
+        '201':
+          description: The pending order cancellation.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderCancellation'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_cancellations/{id}:
+    get:
+      operationId: getOrderCancellation
+      summary: Get a single order cancellation
+      tags:
+      - Flights - Order Cancellations
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order cancellation.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderCancellation'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_cancellations/{id}/actions/confirm:
+    post:
+      operationId: confirmOrderCancellation
+      summary: Confirm an order cancellation
+      tags:
+      - Flights - Order Cancellations
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The confirmed order cancellation.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderCancellation'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_change_requests:
+    post:
+      operationId: createOrderChangeRequest
+      summary: Create an order change request
+      tags:
+      - Flights - Order Changes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - order_id
+                  - slices
+                  properties:
+                    order_id:
+                      type: string
+                    slices:
+                      type: object
+                      properties:
+                        remove:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                            - slice_id
+                            properties:
+                              slice_id:
+                                type: string
+                        add:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                            - origin
+                            - destination
+                            - departure_date
+                            properties:
+                              origin:
+                                type: string
+                              destination:
+                                type: string
+                              departure_date:
+                                type: string
+                                format: date
+                              cabin_class:
+                                type: string
+                                enum:
+                                - first
+                                - business
+                                - premium_economy
+                                - economy
+                    private_fares:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PrivateFare'
+      responses:
+        '201':
+          description: The order change request with change offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderChangeRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_change_requests/{id}:
+    get:
+      operationId: getOrderChangeRequest
+      summary: Get a single order change request
+      tags:
+      - Flights - Order Changes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order change request.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderChangeRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_change_offers:
+    get:
+      operationId: listOrderChangeOffers
+      summary: List order change offers
+      tags:
+      - Flights - Order Changes
+      parameters:
+      - name: order_change_request_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum:
+          - change_total_amount
+          - -change_total_amount
+          - total_duration
+          - -total_duration
+      - name: max_connections
+        in: query
+        schema:
+          type: integer
+          default: 1
+      responses:
+        '200':
+          description: A paginated list of order change offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderChangeOffer'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_change_offers/{id}:
+    get:
+      operationId: getOrderChangeOffer
+      summary: Get a single order change offer
+      tags:
+      - Flights - Order Changes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order change offer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderChangeOffer'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_changes:
+    post:
+      operationId: createOrderChange
+      summary: Create a pending order change
+      tags:
+      - Flights - Order Changes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - selected_order_change_offer
+                  properties:
+                    selected_order_change_offer:
+                      type: string
+      responses:
+        '201':
+          description: The pending order change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderChange'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_changes/{id}:
+    get:
+      operationId: getOrderChange
+      summary: Get a single order change
+      tags:
+      - Flights - Order Changes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderChange'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/order_changes/{id}/actions/confirm:
+    post:
+      operationId: confirmOrderChange
+      summary: Confirm an order change
+      tags:
+      - Flights - Order Changes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  properties:
+                    payment:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                        amount:
+                          type: string
+                        currency:
+                          type: string
+                        three_d_secure_session_id:
+                          type: string
+      responses:
+        '200':
+          description: The confirmed order change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderChange'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/partial_offer_requests:
+    post:
+      operationId: createPartialOfferRequest
+      summary: Create a partial offer request
+      tags:
+      - Flights - Partial Offer Requests
+      parameters:
+      - name: supplier_timeout
+        in: query
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 60000
+          default: 20000
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - slices
+                  - passengers
+                  properties:
+                    slices:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SliceRequest'
+                    passengers:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PassengerRequest'
+                    cabin_class:
+                      type: string
+                      enum:
+                      - first
+                      - business
+                      - premium_economy
+                      - economy
+                      nullable: true
+                    max_connections:
+                      type: integer
+                      default: 1
+                    airline_credit_ids:
+                      type: array
+                      items:
+                        type: string
+                    private_fares:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PrivateFare'
+      responses:
+        '200':
+          description: The partial offer request with offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PartialOfferRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/partial_offer_requests/{id}:
+    get:
+      operationId: getPartialOfferRequest
+      summary: Get a single partial offer request
+      tags:
+      - Flights - Partial Offer Requests
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: selected_partial_offer[]
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        description: Previously selected partial offer IDs for multi-slice searches.
+      responses:
+        '200':
+          description: The partial offer request.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PartialOfferRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/partial_offer_requests/{id}/fares:
+    get:
+      operationId: getPartialOfferRequestFares
+      summary: Get full offer fares for selected partial offers (deprecated)
+      tags:
+      - Flights - Partial Offer Requests
+      deprecated: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: selected_partial_offer[]
+        in: query
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: Complete offer request with combined fares.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airline_initiated_changes:
+    get:
+      operationId: listAirlineInitiatedChanges
+      summary: List airline-initiated changes
+      tags:
+      - Flights - Airline-Initiated Changes
+      parameters:
+      - name: order_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A list of airline-initiated changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AirlineInitiatedChange'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airline_initiated_changes/{id}:
+    patch:
+      operationId: updateAirlineInitiatedChange
+      summary: Update an airline-initiated change
+      tags:
+      - Flights - Airline-Initiated Changes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - action_taken
+                  properties:
+                    action_taken:
+                      type: string
+                      enum:
+                      - accepted
+                      - cancelled
+                      - changed
+      responses:
+        '200':
+          description: The updated airline-initiated change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AirlineInitiatedChange'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airline_initiated_changes/{id}/actions/accept:
+    post:
+      operationId: acceptAirlineInitiatedChange
+      summary: Accept an airline-initiated change
+      tags:
+      - Flights - Airline-Initiated Changes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The accepted airline-initiated change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AirlineInitiatedChange'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/batch_offer_requests:
+    post:
+      operationId: createBatchOfferRequest
+      summary: Create a batch offer request
+      tags:
+      - Flights - Batch Offer Requests
+      parameters:
+      - name: supplier_timeout
+        in: query
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 60000
+          default: 20000
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - slices
+                  - passengers
+                  properties:
+                    slices:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SliceRequest'
+                    passengers:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PassengerRequest'
+                    cabin_class:
+                      type: string
+                      enum:
+                      - first
+                      - business
+                      - premium_economy
+                      - economy
+                      nullable: true
+                    max_connections:
+                      type: integer
+                      default: 1
+                      minimum: 0
+                      maximum: 2
+                    private_fares:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PrivateFare'
+                    airline_credit_ids:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '201':
+          description: The batch offer request (poll until remaining_batches is 0).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BatchOfferRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/batch_offer_requests/{id}:
+    get:
+      operationId: getBatchOfferRequest
+      summary: Get a single batch offer request
+      tags:
+      - Flights - Batch Offer Requests
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The batch offer request with offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BatchOfferRequest'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airline_credits:
+    get:
+      operationId: listAirlineCredits
+      summary: List airline credits
+      tags:
+      - Flights - Airline Credits
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: user_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A paginated list of airline credits.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AirlineCredit'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createAirlineCredit
+      summary: Create an airline credit
+      tags:
+      - Flights - Airline Credits
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - airline_iata_code
+                  - amount
+                  - amount_currency
+                  - code
+                  - expires_at
+                  - issued_on
+                  - type
+                  properties:
+                    airline_iata_code:
+                      type: string
+                    amount:
+                      type: string
+                    amount_currency:
+                      type: string
+                    code:
+                      type: string
+                    expires_at:
+                      type: string
+                      format: date-time
+                    issued_on:
+                      type: string
+                      format: date
+                    type:
+                      type: string
+                      enum:
+                      - eticket
+                      - mco
+                    user_id:
+                      type: string
+                    given_name:
+                      type: string
+                    family_name:
+                      type: string
+      responses:
+        '201':
+          description: The created airline credit.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AirlineCredit'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airline_credits/{id}:
+    get:
+      operationId: getAirlineCredit
+      summary: Get a single airline credit
+      tags:
+      - Flights - Airline Credits
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The airline credit.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AirlineCredit'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/search:
+    post:
+      operationId: searchStays
+      summary: Search for stays
+      tags:
+      - Stays - Search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - check_in_date
+                  - check_out_date
+                  - guests
+                  - rooms
+                  properties:
+                    check_in_date:
+                      type: string
+                      format: date
+                      description: Max 330 days in the future.
+                    check_out_date:
+                      type: string
+                      format: date
+                      description: Max 99 nights from check-in.
+                    guests:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/StaysGuest'
+                    rooms:
+                      type: integer
+                    accommodation:
+                      type: object
+                      description: Accommodation IDs to search (max 10 with rates, 200 without). Mutually exclusive with location.
+                      properties:
+                        ids:
+                          type: array
+                          items:
+                            type: string
+                        fetch_rates:
+                          type: boolean
+                    location:
+                      type: object
+                      description: Geographic search. Mutually exclusive with accommodation.
+                      properties:
+                        geographic_coordinates:
+                          type: object
+                          properties:
+                            latitude:
+                              type: number
+                            longitude:
+                              type: number
+                        radius:
+                          type: integer
+                          minimum: 1
+                          maximum: 100
+                    free_cancellation_only:
+                      type: boolean
+                    mobile:
+                      type: boolean
+                    negotiated_rate_ids:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '200':
+          description: Search results.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      created_at:
+                        type: string
+                        format: date-time
+                      results:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/StaysSearchResult'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/search_results/{search_result_id}/actions/fetch_all_rates:
+    post:
+      operationId: fetchAllRatesForSearchResult
+      summary: Fetch all rates for a search result
+      tags:
+      - Stays - Search
+      parameters:
+      - name: search_result_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The search result with all rates.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysSearchResult'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/quotes:
+    post:
+      operationId: createStaysQuote
+      summary: Create a quote for a rate
+      tags:
+      - Stays - Quotes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - rate_id
+                  properties:
+                    rate_id:
+                      type: string
+      responses:
+        '201':
+          description: The created quote.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysQuote'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/quotes/{id}:
+    get:
+      operationId: getStaysQuote
+      summary: Get a single quote
+      tags:
+      - Stays - Quotes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The quote.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysQuote'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/bookings:
+    get:
+      operationId: listStaysBookings
+      summary: List stays bookings
+      tags:
+      - Stays - Bookings
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: user_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A paginated list of bookings.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaysBooking'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createStaysBooking
+      summary: Create a stays booking
+      tags:
+      - Stays - Bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - quote_id
+                  - email
+                  - phone_number
+                  - guests
+                  properties:
+                    quote_id:
+                      type: string
+                    email:
+                      type: string
+                      format: email
+                    phone_number:
+                      type: string
+                      description: E.164 format.
+                    guests:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - given_name
+                        - family_name
+                        properties:
+                          given_name:
+                            type: string
+                          family_name:
+                            type: string
+                          user_id:
+                            type: string
+                    users:
+                      type: array
+                      items:
+                        type: string
+                    loyalty_programme_account_number:
+                      type: string
+                      nullable: true
+                    payment:
+                      type: object
+                      nullable: true
+                      properties:
+                        three_d_secure_session_id:
+                          type: string
+                    accommodation_special_requests:
+                      type: string
+                      nullable: true
+                    metadata:
+                      type: object
+                      additionalProperties:
+                        type: string
+                      nullable: true
+      responses:
+        '201':
+          description: The created booking.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysBooking'
+        '200':
+          description: Booking confirmed but complete info not yet available.
+        '202':
+          description: Booking processing; do not retry.
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/bookings/{id}:
+    get:
+      operationId: getStaysBooking
+      summary: Get a single stays booking
+      tags:
+      - Stays - Bookings
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The booking.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysBooking'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    patch:
+      operationId: updateStaysBooking
+      summary: Update a stays booking
+      tags:
+      - Stays - Bookings
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - users
+                  properties:
+                    users:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '200':
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysBooking'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/bookings/{booking_id}/actions/cancel:
+    post:
+      operationId: cancelStaysBooking
+      summary: Cancel a stays booking
+      tags:
+      - Stays - Bookings
+      parameters:
+      - name: booking_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The cancelled booking.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysBooking'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/bookings/{booking_id}/payment_instructions:
+    post:
+      operationId: createBookingPaymentInstructions
+      summary: Create booking payment instructions (preview)
+      tags:
+      - Stays - Bookings
+      parameters:
+      - name: booking_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - card_id
+                  - approved_charges
+                  - limit_amount
+                  - limit_currency
+                  - invoice
+                  properties:
+                    card_id:
+                      type: string
+                    approved_charges:
+                      type: object
+                      properties:
+                        base:
+                          type: boolean
+                        taxes:
+                          type: boolean
+                        fees:
+                          type: boolean
+                        other:
+                          type: string
+                          nullable: true
+                    limit_amount:
+                      type: string
+                    limit_currency:
+                      type: string
+                    invoice:
+                      type: object
+                      properties:
+                        company_name:
+                          type: string
+                        address_line_1:
+                          type: string
+                        address_line_2:
+                          type: string
+                        address_city:
+                          type: string
+                        address_region:
+                          type: string
+                        address_postal_code:
+                          type: string
+                        address_country_code:
+                          type: string
+                        send_to:
+                          type: string
+                          format: email
+      responses:
+        '200':
+          description: The payment instructions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/accommodation:
+    get:
+      operationId: listAccommodation
+      summary: List accommodation
+      tags:
+      - Stays - Accommodation
+      parameters:
+      - name: latitude
+        in: query
+        required: true
+        schema:
+          type: number
+      - name: longitude
+        in: query
+        required: true
+        schema:
+          type: number
+      - name: radius
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 5
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of accommodation.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaysAccommodation'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/accommodation/{id}:
+    get:
+      operationId: getAccommodation
+      summary: Get a single accommodation
+      tags:
+      - Stays - Accommodation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The accommodation.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysAccommodation'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/accommodation/suggestions:
+    post:
+      operationId: searchAccommodationSuggestions
+      summary: Search accommodation suggestions
+      tags:
+      - Stays - Accommodation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - query
+                  properties:
+                    query:
+                      type: string
+                      minLength: 3
+                    location:
+                      type: object
+                      properties:
+                        geographic_coordinates:
+                          type: object
+                          properties:
+                            latitude:
+                              type: number
+                            longitude:
+                              type: number
+                        radius:
+                          type: integer
+                          minimum: 1
+                          maximum: 100
+                          default: 5
+      responses:
+        '200':
+          description: Accommodation suggestions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        location:
+                          type: object
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/accommodation/{id}/reviews:
+    get:
+      operationId: listAccommodationReviews
+      summary: List accommodation reviews
+      tags:
+      - Stays - Accommodation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: Paginated reviews.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: object
+                    properties:
+                      reviews:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AccommodationReview'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/negotiated_rates:
+    get:
+      operationId: listNegotiatedRates
+      summary: List negotiated rates
+      tags:
+      - Stays - Negotiated Rates
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of negotiated rates.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NegotiatedRate'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createNegotiatedRate
+      summary: Create a negotiated rate
+      tags:
+      - Stays - Negotiated Rates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - rate_access_code
+                  - display_name
+                  - accommodation_ids
+                  properties:
+                    rate_access_code:
+                      type: string
+                    display_name:
+                      type: string
+                    accommodation_ids:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '201':
+          description: The created negotiated rate.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NegotiatedRate'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/negotiated_rates/{id}:
+    get:
+      operationId: getNegotiatedRate
+      summary: Get a single negotiated rate
+      tags:
+      - Stays - Negotiated Rates
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The negotiated rate.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NegotiatedRate'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    patch:
+      operationId: updateNegotiatedRate
+      summary: Update a negotiated rate
+      tags:
+      - Stays - Negotiated Rates
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - display_name
+                  - accommodation_ids
+                  properties:
+                    display_name:
+                      type: string
+                    accommodation_ids:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '200':
+          description: The updated negotiated rate.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NegotiatedRate'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    delete:
+      operationId: deleteNegotiatedRate
+      summary: Delete a negotiated rate
+      tags:
+      - Stays - Negotiated Rates
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The deleted negotiated rate.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NegotiatedRate'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/brands:
+    get:
+      operationId: listStaysBrands
+      summary: List stays brands
+      tags:
+      - Stays - Brands
+      responses:
+        '200':
+          description: A list of brands.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaysBrand'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/brands/{id}:
+    get:
+      operationId: getStaysBrand
+      summary: Get a single brand
+      tags:
+      - Stays - Brands
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The brand.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaysBrand'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /stays/loyalty_programmes:
+    get:
+      operationId: listAccommodationLoyaltyProgrammes
+      summary: List accommodation loyalty programmes
+      tags:
+      - Stays - Loyalty Programmes
+      responses:
+        '200':
+          description: A list of accommodation loyalty programmes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AccommodationLoyaltyProgramme'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /payments/cards:
+    post:
+      operationId: createCard
+      summary: Create a card
+      tags:
+      - Payments - Cards
+      x-host: api.duffel.cards
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - number
+                  - name
+                  - expiry_month
+                  - expiry_year
+                  - address_line_1
+                  - address_city
+                  - address_region
+                  - address_postal_code
+                  - address_country_code
+                  properties:
+                    number:
+                      type: string
+                    name:
+                      type: string
+                    cvc:
+                      type: string
+                      description: Required unless creating from a multi_use card_id.
+                    expiry_month:
+                      type: string
+                      description: Two-digit month.
+                    expiry_year:
+                      type: string
+                      description: Two-digit year.
+                    multi_use:
+                      type: boolean
+                    card_id:
+                      type: string
+                      description: Multi-use card ID to create a single-use card from.
+                    address_line_1:
+                      type: string
+                    address_line_2:
+                      type: string
+                    address_city:
+                      type: string
+                    address_region:
+                      type: string
+                    address_postal_code:
+                      type: string
+                    address_country_code:
+                      type: string
+                      description: ISO 3166-1 alpha-2 code.
+      responses:
+        '201':
+          description: The created card.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Card'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /payments/cards/{id}:
+    delete:
+      operationId: deleteCard
+      summary: Delete a card
+      tags:
+      - Payments - Cards
+      x-host: api.duffel.cards
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Card deleted.
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /payments/three_d_secure_sessions:
+    post:
+      operationId: createThreeDSecureSession
+      summary: Create a 3D Secure session
+      tags:
+      - Payments - 3D Secure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - card_id
+                  - resource_id
+                  properties:
+                    card_id:
+                      type: string
+                    resource_id:
+                      type: string
+                      description: Offer, order, or booking ID for payment calculation.
+                    services:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                        - id
+                        - quantity
+                        properties:
+                          id:
+                            type: string
+                          quantity:
+                            type: integer
+                            minimum: 1
+                    exception:
+                      type: string
+                      enum:
+                      - secure_corporate_payment
+      responses:
+        '201':
+          description: The created 3D Secure session.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ThreeDSecureSession'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks:
+    get:
+      operationId: listWebhooks
+      summary: List webhooks
+      tags:
+      - Notifications - Webhooks
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of webhooks.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Webhook'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createWebhook
+      summary: Create a webhook
+      tags:
+      - Notifications - Webhooks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - url
+                  - events
+                  properties:
+                    url:
+                      type: string
+                      format: uri
+                    events:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '201':
+          description: The created webhook (includes secret).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Webhook'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks/{id}:
+    patch:
+      operationId: updateWebhook
+      summary: Update a webhook
+      tags:
+      - Notifications - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  properties:
+                    active:
+                      type: boolean
+                    events:
+                      type: array
+                      items:
+                        type: string
+                    url:
+                      type: string
+                      format: uri
+      responses:
+        '200':
+          description: The updated webhook.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Webhook'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    delete:
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      tags:
+      - Notifications - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Webhook deleted.
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks/{id}/actions/ping:
+    post:
+      operationId: pingWebhook
+      summary: Ping a webhook
+      tags:
+      - Notifications - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Ping sent.
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks/deliveries:
+    get:
+      operationId: listWebhookDeliveries
+      summary: List webhook deliveries
+      tags:
+      - Notifications - Webhook Deliveries
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: type
+        in: query
+        schema:
+          type: string
+      - name: delivery_success
+        in: query
+        schema:
+          type: boolean
+      - name: endpoint_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A paginated list of webhook deliveries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookDelivery'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks/deliveries/{id}:
+    get:
+      operationId: getWebhookDelivery
+      summary: Get a single webhook delivery
+      tags:
+      - Notifications - Webhook Deliveries
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The webhook delivery.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookDelivery'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks/events:
+    get:
+      operationId: listWebhookEvents
+      summary: List webhook events
+      tags:
+      - Notifications - Webhook Events
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: type
+        in: query
+        schema:
+          type: string
+      - name: delivery_success
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: A paginated list of webhook events.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookEvent'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks/events/{id}:
+    get:
+      operationId: getWebhookEvent
+      summary: Get a single webhook event
+      tags:
+      - Notifications - Webhook Events
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The webhook event.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookEvent'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/webhooks/events/{id}/actions/redeliver:
+    post:
+      operationId: redeliverWebhookEvent
+      summary: Retry delivery of a webhook event
+      tags:
+      - Notifications - Webhook Events
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Redelivery queued.
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /identity/customer/users:
+    get:
+      operationId: listCustomerUsers
+      summary: List customer users
+      tags:
+      - Identity - Customer Users
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: email
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A paginated list of customer users.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CustomerUser'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createCustomerUser
+      summary: Create a customer user
+      tags:
+      - Identity - Customer Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - email
+                  - given_name
+                  - family_name
+                  properties:
+                    email:
+                      type: string
+                      format: email
+                    given_name:
+                      type: string
+                      maxLength: 255
+                    family_name:
+                      type: string
+                      maxLength: 255
+                    group_id:
+                      type: string
+                    phone_number:
+                      type: string
+                      description: E.164 format.
+                    preferred_language:
+                      type: string
+                      description: ISO 639-1 code.
+      responses:
+        '201':
+          description: The created customer user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CustomerUser'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /identity/customer/users/{id}:
+    get:
+      operationId: getCustomerUser
+      summary: Get a single customer user
+      tags:
+      - Identity - Customer Users
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The customer user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CustomerUser'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    put:
+      operationId: updateCustomerUser
+      summary: Update a customer user
+      tags:
+      - Identity - Customer Users
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - email
+                  - given_name
+                  - family_name
+                  properties:
+                    email:
+                      type: string
+                      format: email
+                    given_name:
+                      type: string
+                      maxLength: 255
+                    family_name:
+                      type: string
+                      maxLength: 255
+                    group_id:
+                      type: string
+                    phone_number:
+                      type: string
+                    preferred_language:
+                      type: string
+      responses:
+        '200':
+          description: The updated customer user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CustomerUser'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /identity/customer/user_groups:
+    get:
+      operationId: listCustomerUserGroups
+      summary: List customer user groups
+      tags:
+      - Identity - Customer User Groups
+      responses:
+        '200':
+          description: A list of customer user groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CustomerUserGroup'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    post:
+      operationId: createCustomerUserGroup
+      summary: Create a customer user group
+      tags:
+      - Identity - Customer User Groups
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  required:
+                  - name
+                  properties:
+                    name:
+                      type: string
+                    user_ids:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '201':
+          description: The created group.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CustomerUserGroup'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /identity/customer/user_groups/{id}:
+    get:
+      operationId: getCustomerUserGroup
+      summary: Get a single customer user group
+      tags:
+      - Identity - Customer User Groups
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The customer user group.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CustomerUserGroup'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    patch:
+      operationId: updateCustomerUserGroup
+      summary: Update a customer user group
+      tags:
+      - Identity - Customer User Groups
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    user_ids:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '200':
+          description: The updated group.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CustomerUserGroup'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+    delete:
+      operationId: deleteCustomerUserGroup
+      summary: Delete a customer user group
+      tags:
+      - Identity - Customer User Groups
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Group deleted.
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /identity/component_client_keys:
+    post:
+      operationId: createComponentClientKey
+      summary: Create a component client key
+      tags:
+      - Identity - Component Client Keys
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  properties:
+                    user_id:
+                      type: string
+                    order_id:
+                      type: string
+                    booking_id:
+                      type: string
+      responses:
+        '201':
+          description: The component client key (JWT).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      component_client_key:
+                        type: string
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airlines:
+    get:
+      operationId: listAirlines
+      summary: List airlines
+      tags:
+      - Supporting Resources - Airlines
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of airlines.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Airline'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airlines/{id}:
+    get:
+      operationId: getAirline
+      summary: Get a single airline
+      tags:
+      - Supporting Resources - Airlines
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The airline.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Airline'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/aircraft:
+    get:
+      operationId: listAircraft
+      summary: List aircraft
+      tags:
+      - Supporting Resources - Aircraft
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of aircraft.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Aircraft'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/aircraft/{id}:
+    get:
+      operationId: getAircraft
+      summary: Get a single aircraft
+      tags:
+      - Supporting Resources - Aircraft
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The aircraft.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Aircraft'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airports:
+    get:
+      operationId: listAirports
+      summary: List airports
+      tags:
+      - Supporting Resources - Airports
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      - name: iata_country_code
+        in: query
+        schema:
+          type: string
+        description: Filter by ISO 3166-1 alpha-2 country code.
+      responses:
+        '200':
+          description: A paginated list of airports.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Airport'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/airports/{id}:
+    get:
+      operationId: getAirport
+      summary: Get a single airport
+      tags:
+      - Supporting Resources - Airports
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The airport.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Airport'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/cities:
+    get:
+      operationId: listCities
+      summary: List cities
+      tags:
+      - Supporting Resources - Cities
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of cities.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/City'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/cities/{id}:
+    get:
+      operationId: getCity
+      summary: Get a single city
+      tags:
+      - Supporting Resources - Cities
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The city.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/City'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /places/suggestions:
+    get:
+      operationId: suggestPlaces
+      summary: Search place suggestions
+      tags:
+      - Supporting Resources - Places
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Name or IATA code to search.
+      - name: rad
+        in: query
+        schema:
+          type: string
+        description: Radius in metres.
+      - name: lat
+        in: query
+        schema:
+          type: string
+        description: Latitude for radius search.
+      - name: lng
+        in: query
+        schema:
+          type: string
+        description: Longitude for radius search.
+      responses:
+        '200':
+          description: Place suggestions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Place'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/loyalty_programmes:
+    get:
+      operationId: listLoyaltyProgrammes
+      summary: List loyalty programmes
+      tags:
+      - Supporting Resources - Loyalty Programmes
+      parameters:
+      - $ref: '#/components/parameters/PaginationLimit'
+      - $ref: '#/components/parameters/PaginationAfter'
+      - $ref: '#/components/parameters/PaginationBefore'
+      responses:
+        '200':
+          description: A paginated list of loyalty programmes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LoyaltyProgramme'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+  /air/loyalty_programmes/{id}:
+    get:
+      operationId: getLoyaltyProgramme
+      summary: Get a single loyalty programme
+      tags:
+      - Supporting Resources - Loyalty Programmes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The loyalty programme.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LoyaltyProgramme'
+        '400': *id001
+        '401': *id002
+        '422': *id003
+        '429': *id004
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Access token from Duffel dashboard. Test tokens start with duffel_test_.
+  parameters:
+    PaginationLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+      description: Maximum number of records to return per page.
+    PaginationAfter:
+      name: after
+      in: query
+      schema:
+        type: string
+      description: Cursor for fetching the next page of results.
+    PaginationBefore:
+      name: before
+      in: query
+      schema:
+        type: string
+      description: Cursor for fetching the previous page of results.
+  schemas:
+    PaginationMeta:
+      type: object
+      properties:
+        limit:
+          type: integer
+        after:
+          type: string
+          nullable: true
+        before:
+          type: string
+          nullable: true
+    Error:
+      type: object
+      properties:
+        title:
+          type: string
+          description: Brief error description.
+        message:
+          type: string
+          description: Detailed human-readable explanation.
+        type:
+          type: string
+          enum:
+          - authentication_error
+          - airline_error
+          - invalid_state_error
+          - rate_limit_error
+          - validation_error
+          - invalid_request_error
+          - api_error
+        code:
+          type: string
+          description: Machine-readable error code.
+        documentation_url:
+          type: string
+          format: uri
+        source:
+          type: object
+          description: Present on validation errors.
+          properties:
+            field:
+              type: string
+            pointer:
+              type: string
+    ErrorResponse:
+      type: object
+      properties:
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Error'
+    Airline:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        iata_code:
+          type: string
+          nullable: true
+        logo_symbol_url:
+          type: string
+          nullable: true
+        logo_lockup_url:
+          type: string
+          nullable: true
+        conditions_of_carriage_url:
+          type: string
+          nullable: true
+    Aircraft:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        iata_code:
+          type: string
+    Airport:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        iata_code:
+          type: string
+        icao_code:
+          type: string
+          nullable: true
+        iata_country_code:
+          type: string
+        iata_city_code:
+          type: string
+        city_name:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        time_zone:
+          type: string
+        city:
+          $ref: '#/components/schemas/City'
+          nullable: true
+    City:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        iata_code:
+          type: string
+        iata_country_code:
+          type: string
+        airports:
+          type: array
+          items:
+            $ref: '#/components/schemas/Airport'
+          nullable: true
+    Place:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - airport
+          - city
+        id:
+          type: string
+        name:
+          type: string
+        iata_code:
+          type: string
+        iata_country_code:
+          type: string
+        latitude:
+          type: number
+          nullable: true
+        longitude:
+          type: number
+          nullable: true
+        icao_code:
+          type: string
+          nullable: true
+        time_zone:
+          type: string
+          nullable: true
+        city_name:
+          type: string
+          nullable: true
+        iata_city_code:
+          type: string
+          nullable: true
+        city:
+          $ref: '#/components/schemas/City'
+          nullable: true
+        airports:
+          type: array
+          items:
+            $ref: '#/components/schemas/Airport'
+          nullable: true
+    LoyaltyProgramme:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        alliance:
+          type: string
+          nullable: true
+        logo_url:
+          type: string
+          nullable: true
+        owner_airline_id:
+          type: string
+    LoyaltyProgrammeAccount:
+      type: object
+      properties:
+        airline_iata_code:
+          type: string
+        account_number:
+          type: string
+    TimeWindow:
+      type: object
+      properties:
+        from:
+          type: string
+          description: HH:MM format
+        to:
+          type: string
+          description: HH:MM format
+    Conditions:
+      type: object
+      properties:
+        change_before_departure:
+          $ref: '#/components/schemas/ConditionDetail'
+        refund_before_departure:
+          $ref: '#/components/schemas/ConditionDetail'
+    ConditionDetail:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        penalty_amount:
+          type: string
+          nullable: true
+        penalty_currency:
+          type: string
+          nullable: true
+    PaymentRequirements:
+      type: object
+      properties:
+        requires_instant_payment:
+          type: boolean
+        price_guarantee_expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        payment_required_by:
+          type: string
+          format: date-time
+          nullable: true
+    PrivateFare:
+      type: object
+      properties:
+        corporate_code:
+          type: string
+        tour_code:
+          type: string
+        tracking_reference:
+          type: string
+        type:
+          type: string
+    SliceRequest:
+      type: object
+      required:
+      - origin
+      - destination
+      - departure_date
+      properties:
+        origin:
+          type: string
+          description: IATA airport or city code.
+        destination:
+          type: string
+          description: IATA airport or city code.
+        departure_date:
+          type: string
+          format: date
+        departure_time:
+          $ref: '#/components/schemas/TimeWindow'
+        arrival_time:
+          $ref: '#/components/schemas/TimeWindow'
+    PassengerRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - adult
+          - child
+          - infant_without_seat
+        age:
+          type: integer
+          minimum: 0
+          maximum: 130
+        given_name:
+          type: string
+        family_name:
+          type: string
+        fare_type:
+          type: string
+        loyalty_programme_accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoyaltyProgrammeAccount'
+    Segment:
+      type: object
+      properties:
+        id:
+          type: string
+        aircraft:
+          $ref: '#/components/schemas/Aircraft'
+        arriving_at:
+          type: string
+          format: date-time
+        departing_at:
+          type: string
+          format: date-time
+        destination:
+          $ref: '#/components/schemas/Airport'
+        destination_terminal:
+          type: string
+          nullable: true
+        origin:
+          $ref: '#/components/schemas/Airport'
+        origin_terminal:
+          type: string
+          nullable: true
+        duration:
+          type: string
+          description: ISO 8601 duration.
+        distance:
+          type: string
+          nullable: true
+        marketing_carrier:
+          $ref: '#/components/schemas/Airline'
+        marketing_carrier_flight_number:
+          type: string
+        operating_carrier:
+          $ref: '#/components/schemas/Airline'
+        operating_carrier_flight_number:
+          type: string
+        passengers:
+          type: array
+          items:
+            type: object
+            properties:
+              passenger_id:
+                type: string
+              cabin_class:
+                type: string
+              cabin_class_marketing_name:
+                type: string
+              baggages:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                    quantity:
+                      type: integer
+        stops:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              airport:
+                $ref: '#/components/schemas/Airport'
+              arriving_at:
+                type: string
+                format: date-time
+              departing_at:
+                type: string
+                format: date-time
+              duration:
+                type: string
+    OfferSlice:
+      type: object
+      properties:
+        id:
+          type: string
+        origin:
+          $ref: '#/components/schemas/Airport'
+        origin_type:
+          type: string
+        destination:
+          $ref: '#/components/schemas/Airport'
+        destination_type:
+          type: string
+        duration:
+          type: string
+        fare_brand_name:
+          type: string
+          nullable: true
+        conditions:
+          $ref: '#/components/schemas/Conditions'
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Segment'
+    Offer:
+      type: object
+      properties:
+        id:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        base_amount:
+          type: string
+        base_currency:
+          type: string
+        tax_amount:
+          type: string
+          nullable: true
+        tax_currency:
+          type: string
+          nullable: true
+        total_amount:
+          type: string
+        total_currency:
+          type: string
+        total_emissions_kg:
+          type: string
+          nullable: true
+        owner:
+          $ref: '#/components/schemas/Airline'
+        partial:
+          type: boolean
+        passenger_identity_documents_required:
+          type: boolean
+        supported_passenger_identity_document_types:
+          type: array
+          items:
+            type: string
+        supported_loyalty_programmes:
+          type: array
+          items:
+            type: string
+        slices:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferSlice'
+        passengers:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+              given_name:
+                type: string
+              family_name:
+                type: string
+              age:
+                type: integer
+              loyalty_programme_accounts:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LoyaltyProgrammeAccount'
+              fare_type:
+                type: string
+                nullable: true
+        conditions:
+          $ref: '#/components/schemas/Conditions'
+        payment_requirements:
+          $ref: '#/components/schemas/PaymentRequirements'
+        available_services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+        private_fares:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivateFare'
+    Service:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+          - baggage
+          - seat
+          - meal
+        total_amount:
+          type: string
+        total_currency:
+          type: string
+        maximum_quantity:
+          type: integer
+        passenger_ids:
+          type: array
+          items:
+            type: string
+        segment_ids:
+          type: array
+          items:
+            type: string
+        metadata:
+          type: object
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+        live_mode:
+          type: boolean
+        booking_reference:
+          type: string
+        booking_references:
+          type: array
+          items:
+            type: object
+            properties:
+              airline:
+                $ref: '#/components/schemas/Airline'
+              reference:
+                type: string
+        offer_id:
+          type: string
+        type:
+          type: string
+          enum:
+          - instant
+          - hold
+        content:
+          type: string
+          enum:
+          - self-managed
+          - managed
+        owner:
+          $ref: '#/components/schemas/Airline'
+        passengers:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderPassenger'
+        slices:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferSlice'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+        base_amount:
+          type: string
+        base_currency:
+          type: string
+        tax_amount:
+          type: string
+          nullable: true
+        tax_currency:
+          type: string
+          nullable: true
+        total_amount:
+          type: string
+        total_currency:
+          type: string
+        payment_status:
+          type: object
+          properties:
+            awaiting_payment:
+              type: boolean
+            paid_at:
+              type: string
+              format: date-time
+              nullable: true
+            payment_required_by:
+              type: string
+              format: date-time
+              nullable: true
+            price_guarantee_expires_at:
+              type: string
+              format: date-time
+              nullable: true
+        conditions:
+          $ref: '#/components/schemas/Conditions'
+        available_actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - cancel
+            - change
+            - update
+        documents:
+          type: array
+          items:
+            type: object
+        created_at:
+          type: string
+          format: date-time
+        synced_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancellation:
+          type: object
+          nullable: true
+        changes:
+          type: array
+          items:
+            type: object
+        airline_initiated_changes:
+          type: array
+          items:
+            type: object
+        void_window_ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+          nullable: true
+        users:
+          type: array
+          items:
+            type: string
+    OrderPassenger:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+          - adult
+          - child
+          - infant_without_seat
+        given_name:
+          type: string
+        family_name:
+          type: string
+        born_on:
+          type: string
+          format: date
+        gender:
+          type: string
+          enum:
+          - m
+          - f
+        title:
+          type: string
+        email:
+          type: string
+          format: email
+        phone_number:
+          type: string
+        loyalty_programme_accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoyaltyProgrammeAccount'
+        identity_documents:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              unique_identifier:
+                type: string
+              issuing_country_code:
+                type: string
+              expires_on:
+                type: string
+                format: date
+    OrderCancellation:
+      type: object
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        refund_amount:
+          type: string
+          nullable: true
+        refund_currency:
+          type: string
+          nullable: true
+        refund_to:
+          type: string
+          enum:
+          - arc_bsp_cash
+          - balance
+          - card
+          - voucher
+          - awaiting_payment
+          - airline_credits
+        airline_credits:
+          type: array
+          items:
+            type: object
+    OrderChangeRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        slices:
+          type: object
+          properties:
+            add:
+              type: array
+              items:
+                type: object
+            remove:
+              type: array
+              items:
+                type: object
+        order_change_offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderChangeOffer'
+    OrderChangeOffer:
+      type: object
+      properties:
+        id:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        change_total_amount:
+          type: string
+        change_total_currency:
+          type: string
+          nullable: true
+        new_total_amount:
+          type: string
+          nullable: true
+        new_total_currency:
+          type: string
+        penalty_total_amount:
+          type: string
+          nullable: true
+        penalty_total_currency:
+          type: string
+          nullable: true
+        order_change_id:
+          type: string
+          nullable: true
+        refund_to:
+          type: string
+          enum:
+          - original_form_of_payment
+          - airline_credits
+          - voucher
+        conditions:
+          $ref: '#/components/schemas/Conditions'
+        slices:
+          type: object
+          properties:
+            add:
+              type: array
+              items:
+                $ref: '#/components/schemas/OfferSlice'
+            remove:
+              type: array
+              items:
+                $ref: '#/components/schemas/OfferSlice'
+        private_fares:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivateFare'
+    OrderChange:
+      type: object
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+        change_total_amount:
+          type: string
+        change_total_currency:
+          type: string
+        new_total_amount:
+          type: string
+        new_total_currency:
+          type: string
+        penalty_total_amount:
+          type: string
+          nullable: true
+        penalty_total_currency:
+          type: string
+          nullable: true
+        refund_to:
+          type: string
+          enum:
+          - original_form_of_payment
+          - voucher
+          - airline_credits
+        slices:
+          type: object
+          properties:
+            add:
+              type: array
+              items:
+                $ref: '#/components/schemas/OfferSlice'
+            remove:
+              type: array
+              items:
+                $ref: '#/components/schemas/OfferSlice'
+    AirlineInitiatedChange:
+      type: object
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        action_taken:
+          type: string
+          enum:
+          - accepted
+          - cancelled
+          - changed
+          nullable: true
+        action_taken_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        available_actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - accept
+            - cancel
+            - change
+            - update
+        added:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferSlice'
+        removed:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferSlice'
+        travel_agent_ticket:
+          type: object
+          nullable: true
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+        type:
+          type: string
+          enum:
+          - arc_bsp_cash
+          - balance
+          - card
+        status:
+          type: string
+          enum:
+          - pending
+          - failed
+          - succeeded
+          - cancelled
+        created_at:
+          type: string
+          format: date-time
+        live_mode:
+          type: boolean
+        failure_reason:
+          type: string
+          nullable: true
+        airline_credit_id:
+          type: string
+          nullable: true
+    AirlineCredit:
+      type: object
+      properties:
+        id:
+          type: string
+        airline_iata_code:
+          type: string
+        amount:
+          type: string
+        amount_currency:
+          type: string
+        code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        credit_amount:
+          type: string
+          nullable: true
+        credit_code:
+          type: string
+          nullable: true
+        credit_currency:
+          type: string
+          nullable: true
+        credit_name:
+          type: string
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+        family_name:
+          type: string
+          nullable: true
+        given_name:
+          type: string
+          nullable: true
+        invalidated_at:
+          type: string
+          format: date-time
+          nullable: true
+        issued_on:
+          type: string
+          format: date
+        live_mode:
+          type: boolean
+        order_id:
+          type: string
+          nullable: true
+        passenger_id:
+          type: string
+          nullable: true
+        spent_at:
+          type: string
+          format: date-time
+          nullable: true
+        type:
+          type: string
+          enum:
+          - eticket
+          - mco
+        user_id:
+          type: string
+          nullable: true
+    SeatMap:
+      type: object
+      properties:
+        id:
+          type: string
+        slice_id:
+          type: string
+        segment_id:
+          type: string
+        cabins:
+          type: array
+          items:
+            type: object
+            properties:
+              deck:
+                type: integer
+              cabin_class:
+                type: string
+                enum:
+                - first
+                - business
+                - premium_economy
+                - economy
+              aisles:
+                type: integer
+              wings:
+                type: object
+                properties:
+                  first_row_index:
+                    type: integer
+                  last_row_index:
+                    type: integer
+              rows:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    sections:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          elements:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                type:
+                                  type: string
+                                  enum:
+                                  - seat
+                                  - bassinet
+                                  - empty
+                                  - exit_row
+                                  - lavatory
+                                  - galley
+                                  - closet
+                                  - stairs
+                                  - restricted_seat_general
+                                designator:
+                                  type: string
+                                  nullable: true
+                                name:
+                                  type: string
+                                  nullable: true
+                                disclosures:
+                                  type: array
+                                  items:
+                                    type: string
+                                available_services:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      id:
+                                        type: string
+                                      passenger_id:
+                                        type: string
+                                      total_amount:
+                                        type: string
+                                      total_currency:
+                                        type: string
+    StaysGuest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - adult
+          - child
+        age:
+          type: integer
+    StaysAccommodation:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        location:
+          type: object
+          properties:
+            address:
+              type: object
+            geographic_coordinates:
+              type: object
+              properties:
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+        photos:
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type: string
+        amenities:
+          type: array
+          items:
+            type: string
+        chain:
+          type: object
+          nullable: true
+        brand:
+          type: object
+          nullable: true
+        rating:
+          type: number
+          nullable: true
+        review_score:
+          type: number
+          nullable: true
+        review_count:
+          type: integer
+          nullable: true
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaysRoom'
+        check_in_information:
+          type: object
+          nullable: true
+        key_collection:
+          type: object
+          nullable: true
+        supported_loyalty_programme:
+          type: string
+          nullable: true
+    StaysRoom:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        photos:
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type: string
+        beds:
+          type: array
+          items:
+            type: object
+        rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaysRate'
+    StaysRate:
+      type: object
+      properties:
+        id:
+          type: string
+        total_amount:
+          type: string
+        total_currency:
+          type: string
+        base_amount:
+          type: string
+          nullable: true
+        base_currency:
+          type: string
+          nullable: true
+        tax_amount:
+          type: string
+          nullable: true
+        fee_amount:
+          type: string
+          nullable: true
+        due_at_accommodation_amount:
+          type: string
+          nullable: true
+        public_amount:
+          type: string
+          nullable: true
+        payment_type:
+          type: string
+          enum:
+          - pay_now
+          - guarantee
+          - deposit
+        available_payment_methods:
+          type: array
+          items:
+            type: string
+            enum:
+            - balance
+            - card
+        board_type:
+          type: string
+          enum:
+          - room_only
+          - breakfast
+          - half_board
+          - full_board
+          - all_inclusive
+          nullable: true
+        cancellation_timeline:
+          type: array
+          items:
+            type: object
+            properties:
+              before:
+                type: string
+                format: date-time
+              refund_amount:
+                type: string
+                nullable: true
+        expires_at:
+          type: string
+          format: date-time
+        quantity_available:
+          type: integer
+          nullable: true
+        supported_loyalty_programme:
+          type: string
+          nullable: true
+        loyalty_programme_required:
+          type: boolean
+        deal_types:
+          type: array
+          items:
+            type: string
+          nullable: true
+        conditions:
+          type: object
+          nullable: true
+        description:
+          type: string
+          nullable: true
+    StaysSearchResult:
+      type: object
+      properties:
+        id:
+          type: string
+        check_in_date:
+          type: string
+          format: date
+        check_out_date:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        cheapest_rate_total_amount:
+          type: string
+        cheapest_rate_currency:
+          type: string
+        cheapest_rate_public_amount:
+          type: string
+          nullable: true
+        cheapest_rate_base_amount:
+          type: string
+          nullable: true
+        cheapest_rate_due_at_accommodation_amount:
+          type: string
+          nullable: true
+        accommodation:
+          $ref: '#/components/schemas/StaysAccommodation'
+        rooms:
+          type: integer
+        guests:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/StaysGuest'
+        supported_negotiated_rates:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              display_name:
+                type: string
+    StaysQuote:
+      type: object
+      properties:
+        id:
+          type: string
+        total_amount:
+          type: string
+        total_currency:
+          type: string
+        base_amount:
+          type: string
+          nullable: true
+        base_currency:
+          type: string
+          nullable: true
+        tax_amount:
+          type: string
+          nullable: true
+        tax_currency:
+          type: string
+          nullable: true
+        fee_amount:
+          type: string
+          nullable: true
+        fee_currency:
+          type: string
+          nullable: true
+        deposit_amount:
+          type: string
+          nullable: true
+        deposit_currency:
+          type: string
+          nullable: true
+        due_at_accommodation_amount:
+          type: string
+          nullable: true
+        due_at_accommodation_currency:
+          type: string
+          nullable: true
+        check_in_date:
+          type: string
+          format: date
+        check_out_date:
+          type: string
+          format: date
+        rooms:
+          type: integer
+        guests:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/StaysGuest'
+        supported_loyalty_programme:
+          type: string
+          nullable: true
+        accommodation:
+          $ref: '#/components/schemas/StaysAccommodation'
+    StaysBooking:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+          - confirmed
+          - cancelled
+        reference:
+          type: string
+        check_in_date:
+          type: string
+          format: date
+        check_out_date:
+          type: string
+          format: date
+        confirmed_at:
+          type: string
+          format: date-time
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        guests:
+          type: array
+          items:
+            type: object
+            properties:
+              given_name:
+                type: string
+              family_name:
+                type: string
+              user_id:
+                type: string
+                nullable: true
+        accommodation:
+          $ref: '#/components/schemas/StaysAccommodation'
+        estimated_commission_amount:
+          type: string
+          nullable: true
+        loyalty_programme_account_number:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+          nullable: true
+    NegotiatedRate:
+      type: object
+      properties:
+        id:
+          type: string
+        display_name:
+          type: string
+        rate_access_code:
+          type: string
+        accommodation_ids:
+          type: array
+          items:
+            type: string
+        live_mode:
+          type: boolean
+    StaysBrand:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    AccommodationLoyaltyProgramme:
+      type: object
+      properties:
+        reference:
+          type: string
+        name:
+          type: string
+        logo_url_svg:
+          type: string
+        logo_url_png_small:
+          type: string
+    AccommodationReview:
+      type: object
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        reviewer_name:
+          type: string
+        score:
+          type: number
+          minimum: 1.0
+          maximum: 10.0
+        text:
+          type: string
+    Card:
+      type: object
+      properties:
+        id:
+          type: string
+        brand:
+          type: string
+          enum:
+          - visa
+          - mastercard
+          - uatp
+          - american_express
+          - diners_club
+          - jcb
+          - discover
+        last_4_digits:
+          type: string
+        name:
+          type: string
+        multi_use:
+          type: boolean
+        live_mode:
+          type: boolean
+        unavailable_at:
+          type: string
+          format: date-time
+    ThreeDSecureSession:
+      type: object
+      properties:
+        id:
+          type: string
+        card_id:
+          type: string
+        resource_id:
+          type: string
+        client_id:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - challenge_required
+          - ready_for_payment
+          - failed
+          - expired
+        live_mode:
+          type: boolean
+    Webhook:
+      type: object
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        live_mode:
+          type: boolean
+        secret:
+          type: string
+          description: Only returned on creation.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    WebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: string
+        endpoint_id:
+          type: string
+        event_id:
+          type: string
+        type:
+          type: string
+        url:
+          type: string
+        response_status_code:
+          type: integer
+        response_body:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    WebhookEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+          - air.airline_credit.created
+          - air.airline_credit.spent
+          - air.airline_credit.invalidated
+          - air.payment.failed
+          - air.payment.succeeded
+          - air.payment.cancelled
+          - air.payment.pending
+          - order.airline_initiated_change_detected
+          - order.created
+          - order.creation_failed
+          - air.order.changed
+          - order_cancellation.created
+          - order_cancellation.confirmed
+          - stays.booking_creation_failed
+          - stays.booking.created
+          - stays.booking.cancelled
+          - assistant.conversation.updated
+          - ping.triggered
+        created_at:
+          type: string
+          format: date-time
+        api_version:
+          type: string
+        live_mode:
+          type: boolean
+        idempotency_key:
+          type: string
+        data:
+          type: object
+          nullable: true
+    CustomerUser:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        given_name:
+          type: string
+        family_name:
+          type: string
+        phone_number:
+          type: string
+          nullable: true
+        preferred_language:
+          type: string
+          nullable: true
+        group:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        created_at:
+          type: string
+          format: date-time
+        live_mode:
+          type: boolean
+    CustomerUserGroup:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        user_ids:
+          type: array
+          items:
+            type: string
+    OfferRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        cabin_class:
+          type: string
+          enum:
+          - first
+          - business
+          - premium_economy
+          - economy
+          nullable: true
+        slices:
+          type: array
+          items:
+            type: object
+            properties:
+              origin_type:
+                type: string
+              origin:
+                $ref: '#/components/schemas/Airport'
+              destination_type:
+                type: string
+              destination:
+                $ref: '#/components/schemas/Airport'
+              departure_date:
+                type: string
+                format: date
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
+        passengers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PassengerRequest'
+        airline_credit_ids:
+          type: array
+          items:
+            type: string
+        client_key:
+          type: string
+    PartialOfferRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        live_mode:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        client_key:
+          type: string
+        cabin_class:
+          type: string
+          enum:
+          - first
+          - business
+          - premium_economy
+          - economy
+          nullable: true
+        airline_credit_ids:
+          type: array
+          items:
+            type: string
+        passengers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PassengerRequest'
+        slices:
+          type: array
+          items:
+            type: object
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
+    BatchOfferRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        total_batches:
+          type: integer
+        remaining_batches:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        live_mode:
+          type: boolean
+        client_key:
+          type: string
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
+tags:
+- name: Flights - Offer Requests
+  description: Search for flight offers.
+- name: Flights - Offers
+  description: Browse and price flight offers.
+- name: Flights - Orders
+  description: Book flights and manage orders.
+- name: Flights - Payments
+  description: Pay for flight orders.
+- name: Flights - Seat Maps
+  description: Retrieve seat maps for offers.
+- name: Flights - Order Cancellations
+  description: Cancel flight orders.
+- name: Flights - Order Changes
+  description: Change existing flight orders.
+- name: Flights - Partial Offer Requests
+  description: Multi-step flight searches.
+- name: Flights - Airline-Initiated Changes
+  description: Handle airline schedule changes.
+- name: Flights - Batch Offer Requests
+  description: Async batch flight searches.
+- name: Flights - Airline Credits
+  description: Manage airline credits.
+- name: Stays - Search
+  description: Search for accommodation.
+- name: Stays - Quotes
+  description: Get quotes for stays.
+- name: Stays - Bookings
+  description: Book and manage stays.
+- name: Stays - Accommodation
+  description: Browse accommodation data.
+- name: Stays - Negotiated Rates
+  description: Manage negotiated rates.
+- name: Stays - Brands
+  description: Browse accommodation brands.
+- name: Stays - Loyalty Programmes
+  description: Accommodation loyalty programmes.
+- name: Payments - Cards
+  description: Store payment cards (PCI-compliant host).
+- name: Payments - 3D Secure
+  description: 3D Secure authentication sessions.
+- name: Notifications - Webhooks
+  description: Manage webhook endpoints.
+- name: Notifications - Webhook Deliveries
+  description: Track webhook deliveries.
+- name: Notifications - Webhook Events
+  description: Browse webhook events.
+- name: Identity - Customer Users
+  description: Manage customer users.
+- name: Identity - Customer User Groups
+  description: Manage customer user groups.
+- name: Identity - Component Client Keys
+  description: Generate UI component keys.
+- name: Supporting Resources - Airlines
+  description: Airline reference data.
+- name: Supporting Resources - Aircraft
+  description: Aircraft reference data.
+- name: Supporting Resources - Airports
+  description: Airport reference data.
+- name: Supporting Resources - Cities
+  description: City reference data.
+- name: Supporting Resources - Places
+  description: Place search suggestions.
+- name: Supporting Resources - Loyalty Programmes
+  description: Airline loyalty programmes.
